@@ -189,6 +189,24 @@ add_test(NAME adjoint_fd_endpoint_swl_stencil
           $<TARGET_FILE:flow_adjoint> ${_m1d}
           ${_testout}/fd_endpoint_swl_stencil
           SWL 0.0 1e-5 1e-3 pressure-average "" stencil)
+# Gas-water build on a 1D CO2STORE deck: exact replay, and FD checks of
+# the transmissibility and end-point gradients for BHP and rate objectives.
+set(_gw1d ${_tutorials}/CO2STORE_GW_1D)
+add_test(NAME adjoint_replay_gaswater
+  COMMAND ${PROJECT_SOURCE_DIR}/tests/run-adjoint-replay-test.sh
+          $<TARGET_FILE:flow_adjoint_gaswater>
+          ${_gw1d}/CO2STORE_GW_1D.DATA ${_testout}/replay_gaswater)
+foreach(_case MULTX:bhp:INJ KRG:bhp:INJ SGCR:bhp:INJ SWCR:bhp:INJ KRW:bhp:INJ
+              KRG:rate:PROD:gas MULTX:rate:PROD:water)
+  string(REPLACE ":" ";" _parts ${_case})
+  list(POP_FRONT _parts _param)
+  list(JOIN _parts ":" _objective)
+  string(REPLACE ":" "_" _name ${_case})
+  add_test(NAME adjoint_fd_gaswater_${_name}
+    COMMAND python3 ${PROJECT_SOURCE_DIR}/tests/run-adjoint-fd-gaswater-test.py
+            $<TARGET_FILE:flow_adjoint_gaswater> ${_gw1d} CO2STORE_GW_1D
+            ${_param} ${_testout}/fd_gaswater_${_name} 1e-4 1e-5 ${_objective})
+endforeach()
 add_test(NAME adjoint_solver_m1d
   COMMAND ${PROJECT_SOURCE_DIR}/tests/run-adjoint-solver-test.sh
           $<TARGET_FILE:flow_adjoint> ${_m1d}/MODEL_1D_DEBUG.DATA

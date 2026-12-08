@@ -10,6 +10,7 @@ SPE1/SPE9 tests still use the standard decks from opm-tests.
 | `MODEL_2D_DEBUG_3/MODEL_2D_DEBUG_3.DATA` | 3×1×3 cells | Multi-layer debug case; not used by any test yet |
 | `MODEL_3D_DEBUG_1/MODEL_3D_DEBUG_1.DATA` | 10×10×1 cells, 1 injector + 4 producers | Multi-well debug case; not used by any test yet |
 | `SPE1_GRPCTRL/SPE1_GRPCTRL.DATA` | SPE1 | SPE1 under GCONPROD group control: group-control gradient and slim-archive tests |
+| `CO2STORE_GW_1D/CO2STORE_GW_1D.DATA` | 6×1×1 cells, CO2 injector + brine producer | Gas-water build (`flow_adjoint_gaswater`): replay and FD tests of TRANS and end-point gradients |
 | `DEEPWELL/DEEPWELL.DATA` | 3×3×20 cells | Deep producer, no other explicitly-updated quantities: isolates the frozen wellbore-head bias of StandardWell vs MSW |
 | `norne/NORNE_ATW2013_ADJSHORT_NOTRACER.DATA` | Norne | Short Norne with tracers off (hysteresis kept), for archive-size and replay studies |
 
@@ -33,3 +34,5 @@ out. Like the rest of opm-tests, the decks are made available under the Open Dat
 License (<http://opendatacommons.org/licenses/odbl/1.0/>), with
 individual contents under the Database Contents License
 (<http://opendatacommons.org/licenses/dbcl/1.0/>).
+`CO2STORE_GW_1D` was written for the gas-water tests and is made available under the
+same licences.

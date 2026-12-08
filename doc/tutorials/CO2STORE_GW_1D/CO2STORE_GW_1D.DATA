@@ -1,0 +1,100 @@
+-- Six-cell horizontal CO2STORE gas-water model for adjoint tests: CO2
+-- injector in the first cell, brine producer in the last. The initial
+-- state is set explicitly, with gas above its critical saturation in every
+-- cell, so the end points do not change the initial state and no cell
+-- crosses a critical saturation. Perturbed parameters live in the two
+-- include files.
+
+RUNSPEC
+TITLE
+ 1D CO2STORE gas-water adjoint test
+DIMENS
+ 6 1 1 /
+WATER
+GAS
+CO2STORE
+METRIC
+ENDSCALE
+/
+START
+ 1 'JAN' 2030 /
+EQLDIMS
+/
+TABDIMS
+/
+WELLDIMS
+ 2 1 1 2 /
+
+GRID
+DX
+ 6*100.0 /
+DY
+ 6*100.0 /
+DZ
+ 6*10.0 /
+TOPS
+ 6*1500.0 /
+PORO
+ 6*0.25 /
+PERMX
+ 6*100.0 /
+PERMY
+ 6*100.0 /
+PERMZ
+ 6*10.0 /
+INCLUDE
+ 'multx.inc' /
+
+PROPS
+ROCK
+ 150.0 5.0E-5 /
+-- SWL 0.1, SWCR 0.2; SGCR 0.05, SGU 0.9. No capillary pressure.
+SGFN
+0.00 0.000 0.0
+0.05 0.000 0.0
+0.25 0.060 0.0
+0.45 0.250 0.0
+0.65 0.520 0.0
+0.90 0.800 0.0 /
+SWFN
+0.10 0.000 0.0
+0.20 0.000 0.0
+0.40 0.080 0.0
+0.60 0.300 0.0
+0.80 0.640 0.0
+1.00 1.000 0.0 /
+INCLUDE
+ 'endpoint.inc' /
+
+SOLUTION
+PRESSURE
+ 6*150.0 /
+SWAT
+ 6*0.7 /
+SGAS
+ 6*0.3 /
+TEMPI
+ 6*60.0 /
+
+SUMMARY
+WBHP
+ 'INJ' 'PROD' /
+
+SCHEDULE
+WELSPECS
+ 'INJ'  'G1' 1 1 1* 'GAS' /
+ 'PROD' 'G1' 6 1 1* 'WATER' /
+/
+COMPDAT
+ 'INJ'  1 1 1 1 'OPEN' 1* 1* 0.2 /
+ 'PROD' 6 1 1 1 'OPEN' 1* 1* 0.2 /
+/
+WCONINJE
+ 'INJ' 'GAS' 'OPEN' 'RATE' 1.0E5 1* 250.0 /
+/
+WCONPROD
+ 'PROD' 'OPEN' 'BHP' 5* 140.0 /
+/
+TSTEP
+ 5*10 5*20 /
+END
