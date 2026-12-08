@@ -258,6 +258,7 @@ Per-substep sum objectives `J = Σₖ Jₖ(xₖ, xwₖ)`:
 | `match:<WELL>:<phase>:<target>` | `Σₖ dtₖ (q − target)²` | match a constant target |
 | `matchref:<WELL>:<phase>:<refcase>` | `Σₖ dtₖ (q − q_obs(t))²`, `q_obs` from a reference `ESmry`, time-interpolated | well-curve history matching |
 | `matchsum:<refcase>:<W>.<p>[*<w>][+<W>.<p>…]` | sum of `matchref` terms over several well/phase pairs (optional per-term weight `*<w>`) | multi-term misfit |
+| `matchfip:<phase>:<refcase>` | `Σₖ dtₖ Σᵣ (Vᵣ(xₖ) − Vᵣ,obs(t))²` over FIPNUM regions, `Vᵣ,obs` = the reference's `R?IP:r`; also adds the explicit PV-multiplier term | fluid-in-place matching (e.g. coarse model vs fine reference) |
 
 Rate-family extensions (2026-07-23): well names may be shell patterns
 (`OP_*`, expanded against the schedule at construction, error if nothing
@@ -720,7 +721,7 @@ $FLOW $DECK --output-dir=$OUT "${STRICT[@]}" --adjoint-file=$OUT/a --adjoint-mod
 ```
 
 Objectives: `--adjoint-objective=pressure-average | bhp:<WELL> | matchref:<ref>:<W>.<p>
-| matchsum:<ref>:<W>.<p>+...`. Parameter families are written to
+| matchsum:<ref>:<W>.<p>+... | matchfip:<phase>:<ref>`. Parameter families are written to
 `ADJOINT_GRADIENTS_{PV,TRANS,PERM,...}.txt`; well-control multipliers to
 `ADJOINT_LAMBDA_WELLS.txt`.
 

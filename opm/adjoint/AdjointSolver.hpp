@@ -352,6 +352,9 @@ public:
             // Objective contribution of this substep (solution(0) = x_k).
             objectiveValue +=
                 objective_.stepValue(simulator_, k, numSubsteps, step.dt);
+            // An objective on fluid in place also depends on pore volume
+            // directly, besides through the state.
+            objective_.addStepPvGradient(simulator_, k, step.dt, gradientPv_);
 
             // Right-hand side:
             //   -(dJ_k/dx_r)^T + B^T D^-T (dJ_k/dx_w) - Bdiag_{k+1}^T lambda_{k+1}
@@ -359,7 +362,7 @@ public:
             // equations are eliminated through the Schur complement).
             Vector rhs(numCells);
             rhs = 0.0;
-            objective_.addStepGradient(simulator_, k, numSubsteps, rhs);
+            objective_.addStepGradient(simulator_, k, numSubsteps, step.dt, rhs);
             rhs *= -1.0;
             addWellObjectiveRhs_(step.dt, rhs);
             if (k < numSubsteps - 1) {

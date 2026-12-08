@@ -37,6 +37,8 @@
  *   "objective": {                          // one of the three forms:
  *     "kind": "pressure-average"            //  (a) reservoir-state
  *     // or "kind": "bhp", "well": "PROD", "window_days": [0, 900]
+ *     // or "kind": "matchfip", "phase": "gas", "reference_case": "/path/REF",
+ *     //    "weight": 1.0, "window_days": [0, 3650]
  *     // or "terms": [                      //  (c) rate family
  *     //   { "kind": "matchref", "wells": ["OP_*"], "phase": "oil",
  *     //     "reference_case": "/path/REF", "weight": 2.0,
@@ -146,6 +148,23 @@ parseObjective(const boost::property_tree::ptree& obj)
             }
             spec.windowStartDays = t[0];
             spec.windowEndDays   = t[1];
+        }
+    } else if (kind == "matchfip") {
+        spec.kind = ObjectiveKind::FipMatchRef;
+        spec.phase = obj.get<std::string>("phase");
+        spec.referenceCase = obj.get<std::string>("reference_case");
+        spec.weight = obj.get<double>("weight", 1.0);
+        if (const auto w = obj.get_child_optional("window_days")) {
+            std::vector<double> t;
+            for (const auto& [k, v] : *w) { static_cast<void>(k);
+                t.push_back(v.get_value<double>()); }
+            if (t.size() != 2) {
+                throw std::runtime_error(
+                    "adjoint config: matchfip window_days must be [t0, t1]");
+            }
+            spec.windowStartDays = t[0];
+            spec.windowEndDays   = t[1];
+            spec.windowExplicit  = true;
         }
     } else {
         throw std::runtime_error(

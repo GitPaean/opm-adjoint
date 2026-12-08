@@ -37,7 +37,7 @@
 
 namespace Opm::Adjoint {
 
-enum class ObjectiveKind { PressureAverage, WellBhp, RateTerms };
+enum class ObjectiveKind { PressureAverage, WellBhp, RateTerms, FipMatchRef };
 
 enum class ObjectiveTermType { Rate, MatchConst, MatchRef };
 
@@ -63,9 +63,13 @@ struct ObjectiveSpec
     ObjectiveKind kind{ObjectiveKind::PressureAverage};
     std::string wellName{};                //!< bhp objective (exact name)
     std::vector<ObjectiveTermSpec> terms;  //!< rate-family objectives
-    //! bhp objective window (rate terms carry their own)
+    //! bhp and matchfip objective window (rate terms carry their own)
     double windowStartDays{-std::numeric_limits<double>::max()};
     double windowEndDays{std::numeric_limits<double>::max()};
+    bool windowExplicit{false};
+    std::string phase{};                   //!< matchfip objective
+    std::string referenceCase{};           //!< matchfip objective
+    double weight{1.0};                    //!< matchfip objective
 
     static ObjectiveSpec parse(const std::string& spec);
 };
@@ -189,6 +193,17 @@ inline ObjectiveSpec ObjectiveSpec::parse(const std::string& specIn)
         term.type = ObjectiveTermType::MatchRef;
         term.referenceCase = parts[2];
         result.terms.push_back(std::move(term));
+    } else if (spec.rfind("matchfip:", 0) == 0) {
+        // matchfip:<phase>:<refcase>: fluid in place per FIPNUM region
+        // against the reference run's R?IP vectors.
+        result.kind = ObjectiveKind::FipMatchRef;
+        const auto parts = detail::splitObjective(spec.substr(9), ':', 2);
+        result.phase = parts[0];
+        result.referenceCase = parts[1];
+        result.weight = weight;
+        result.windowStartDays = t0;
+        result.windowEndDays = t1;
+        result.windowExplicit = windowExplicit;
     } else if (spec.rfind("matchsum:", 0) == 0) {
         // matchsum:<refcase>:<W>.<p>[*<w>][+<W>.<p>[*<w>]]...
         result.kind = ObjectiveKind::RateTerms;
