@@ -11,6 +11,7 @@ SPE1/SPE9 tests still use the standard decks from opm-tests.
 | `MODEL_3D_DEBUG_1/MODEL_3D_DEBUG_1.DATA` | 10×10×1 cells, 1 injector + 4 producers | Multi-well debug case; not used by any test yet |
 | `SPE1_GRPCTRL/SPE1_GRPCTRL.DATA` | SPE1 | SPE1 under GCONPROD group control: group-control gradient and slim-archive tests |
 | `CO2STORE_GW_1D/CO2STORE_GW_1D.DATA` | 6×1×1 cells, CO2 injector + brine producer | Gas-water build (`flow_adjoint_gaswater`): replay, FD tests of TRANS, PV and end-point gradients, and the `matchfip` objective |
+| `CO2STORE_GW_1D/CO2STORE_GW_1D_DIS.DATA` | 6×1×1 cells, as above with DISGASW | Dissolution build (`flow_adjoint_gaswater_dissolution`): replay and FD tests with gas dissolving into gas-free brine; the plain gas-water build must refuse it |
 | `DEEPWELL/DEEPWELL.DATA` | 3×3×20 cells | Deep producer, no other explicitly-updated quantities: isolates the frozen wellbore-head bias of StandardWell vs MSW |
 | `norne/NORNE_ATW2013_ADJSHORT_NOTRACER.DATA` | Norne | Short Norne with tracers off (hysteresis kept), for archive-size and replay studies |
 

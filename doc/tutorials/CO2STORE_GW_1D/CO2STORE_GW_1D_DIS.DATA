@@ -1,0 +1,110 @@
+-- CO2STORE_GW_1D with CO2 dissolving in the brine (DISGASW). The first
+-- three cells start with free gas, the last three with gas-free brine, so
+-- the gas front dissolves into the brine and those cells switch from
+-- dissolved gas to gas saturation as it arrives. Shares the include files
+-- of CO2STORE_GW_1D.
+
+RUNSPEC
+TITLE
+ 1D CO2STORE gas-water adjoint test with dissolution
+DIMENS
+ 6 1 1 /
+WATER
+GAS
+CO2STORE
+DISGASW
+METRIC
+ENDSCALE
+/
+START
+ 1 'JAN' 2030 /
+EQLDIMS
+/
+TABDIMS
+/
+WELLDIMS
+ 2 1 1 2 /
+
+GRID
+DX
+ 6*100.0 /
+DY
+ 6*100.0 /
+DZ
+ 6*10.0 /
+TOPS
+ 6*1500.0 /
+PORO
+ 6*0.25 /
+PERMX
+ 6*100.0 /
+PERMY
+ 6*100.0 /
+PERMZ
+ 6*10.0 /
+INCLUDE
+ 'multx.inc' /
+INCLUDE
+ 'multpv.inc' /
+
+PROPS
+ROCK
+ 150.0 5.0E-5 /
+-- SWL 0.1, SWCR 0.2; SGCR 0.05, SGU 0.9. No capillary pressure.
+SGFN
+0.00 0.000 0.0
+0.05 0.000 0.0
+0.25 0.060 0.0
+0.45 0.250 0.0
+0.65 0.520 0.0
+0.90 0.800 0.0 /
+SWFN
+0.10 0.000 0.0
+0.20 0.000 0.0
+0.40 0.080 0.0
+0.60 0.300 0.0
+0.80 0.640 0.0
+1.00 1.000 0.0 /
+INCLUDE
+ 'endpoint.inc' /
+
+REGIONS
+FIPNUM
+ 1 1 2 2 3 3 /
+
+SOLUTION
+PRESSURE
+ 6*150.0 /
+SWAT
+ 3*0.7 3*1.0 /
+SGAS
+ 3*0.3 3*0.0 /
+RSW
+ 6*0.0 /
+TEMPI
+ 6*60.0 /
+
+SUMMARY
+WBHP
+ 'INJ' 'PROD' /
+RGIP
+/
+
+SCHEDULE
+WELSPECS
+ 'INJ'  'G1' 1 1 1* 'GAS' /
+ 'PROD' 'G1' 6 1 1* 'WATER' /
+/
+COMPDAT
+ 'INJ'  1 1 1 1 'OPEN' 1* 1* 0.2 /
+ 'PROD' 6 1 1 1 'OPEN' 1* 1* 0.2 /
+/
+WCONINJE
+ 'INJ' 'GAS' 'OPEN' 'RATE' 1.0E5 1* 250.0 /
+/
+WCONPROD
+ 'PROD' 'OPEN' 'BHP' 5* 140.0 /
+/
+TSTEP
+ 5*10 5*20 /
+END
