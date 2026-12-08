@@ -173,7 +173,7 @@ through overrides.
   capture the Newton-iteration count and to flush the archive.
 - **`oneStopArchive()` `:78`** is a `static shared_ptr<AdjointArchive>&`; when non-null the
   recorder writes into that shared in-RAM archive (the one-stop path set up in
-  `FlowAdjointMain.hpp:141`).
+  `FlowAdjointMain.hpp:146`).
 
 ### 5.2 `AdjointRecorder` — what is captured ([`AdjointRecorder.hpp`](opm/adjoint/AdjointRecorder.hpp))
 

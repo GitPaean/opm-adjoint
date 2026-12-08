@@ -97,6 +97,17 @@ target_link_libraries(flow_adjoint_gaswater
     moduleVersionAdjoint
 )
 
+# Gas-water variant with DISGASW/VAPWAT.
+add_executable(flow_adjoint_gaswater_dissolution
+  examples/flow_adjoint_gaswater_dissolution.cpp
+)
+target_link_libraries(flow_adjoint_gaswater_dissolution
+  PUBLIC
+    opmadjoint
+  PRIVATE
+    moduleVersionAdjoint
+)
+
 # Standalone driver for a system dumped with --adjoint-dump-system: rebuilds
 # the transposed coupled system from the MatrixMarket files and solves it
 # without the simulator, so preconditioner settings can be tried against a
@@ -464,6 +475,7 @@ endif()
 include(UseOptimization)
 use_additional_optimization(TARGET flow_adjoint)
 use_additional_optimization(TARGET flow_adjoint_gaswater)
+use_additional_optimization(TARGET flow_adjoint_gaswater_dissolution)
 
 # Standalone MPI unit test for the consistent parallel transpose M = A^T
 # (buildConsistentParallelTranspose): decoupled from the simulator, it

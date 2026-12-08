@@ -49,6 +49,7 @@ flow_adjoint CASE.DATA --enable-storage-cache=false \
 Other modes are `replay` (verify the recorded run), `objective` (objective value only) and `onestop` (forward and
 backward in one run). Gradients are written as `CASE.ADJOINT_GRADIENTS_*.txt` next to the normal Flow output.
 `flow_adjoint_gaswater` is the same program for two-phase gas-water decks (such as CO2STORE with GAS and WATER).
+`flow_adjoint_gaswater_dissolution` adds gas dissolved in water (DISGASW) and vaporized water (VAPWAT).
 
 See [tutorials section](#tutorials) for usage.
 

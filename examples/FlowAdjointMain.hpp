@@ -24,6 +24,10 @@
 #ifndef OPM_FLOW_ADJOINT_MAIN_HPP
 #define OPM_FLOW_ADJOINT_MAIN_HPP
 
+#include <opm/common/ErrorMacros.hpp>
+
+#include <opm/input/eclipse/EclipseState/SimulationConfig/SimulationConfig.hpp>
+
 #include <opm/simulators/flow/FlowMain.hpp>
 #include <opm/simulators/flow/Main.hpp>
 #include <opm/simulators/flow/TTagFlowProblemTPFA.hpp>
@@ -95,6 +99,7 @@ public:
         if (initialize_<TypeTag>(exitCode)) {
             // Mirrors Main::dispatchStatic_.
             this->setupVanguard();
+            checkModelOptions_<TypeTag>();
             FlowMain<TypeTag> flowMain(argc_, argv_, outputCout_, outputFiles_);
             exitCode = flowMain.execute();
         }
@@ -140,6 +145,7 @@ public:
             // Forward run records into the shared archive.
             AdjointFlowProblem<TypeTag>::oneStopArchive() = archive;
             this->setupVanguard();
+            checkModelOptions_<TypeTag>();
             FlowMain<TypeTag> flowMain(argc_, argv_, outputCout_, outputFiles_);
             exitCode = flowMain.execute();
             AdjointFlowProblem<TypeTag>::oneStopArchive() = nullptr;
@@ -175,6 +181,7 @@ public:
         int exitCode = EXIT_SUCCESS;
         if (initialize_<TypeTag>(exitCode)) {
             this->setupVanguard();
+            checkModelOptions_<TypeTag>();
             FlowMain<TypeTag> flowMain(argc_, argv_, outputCout_, outputFiles_);
             // Full production setup without running the time loop.
             const int status = flowMain.executeInitStep();
@@ -208,6 +215,34 @@ public:
             }
         }
         return exitCode;
+    }
+
+private:
+    //! \brief Refuses a deck that asks for dissolution in water (DISGASW) or
+    //!        water vapour (VAPWAT) when the TypeTag was built without it:
+    //!        the model would otherwise run without that physics. Call after
+    //!        setupVanguard(), which hands the parsed deck to the vanguard.
+    template<class TypeTag>
+    static void checkModelOptions_()
+    {
+        const auto& config = FlowGenericVanguard::modelParams_.eclState_
+                                 ->getSimulationConfig();
+        if constexpr (!getPropValue<TypeTag, Properties::EnableDisgasInWater>()) {
+            if (config.hasDISGASW()) {
+                OPM_THROW(std::runtime_error,
+                          "The deck has DISGASW, which this executable is not "
+                          "built for; for gas-water decks use "
+                          "flow_adjoint_gaswater_dissolution.");
+            }
+        }
+        if constexpr (!getPropValue<TypeTag, Properties::EnableVapwat>()) {
+            if (config.hasVAPWAT()) {
+                OPM_THROW(std::runtime_error,
+                          "The deck has VAPWAT, which this executable is not "
+                          "built for; for gas-water decks use "
+                          "flow_adjoint_gaswater_dissolution.");
+            }
+        }
     }
 };
 
