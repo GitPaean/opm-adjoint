@@ -79,7 +79,7 @@ noted.
 
 | # | File | Why read it here |
 |---|---|---|
-| 1 | [`examples/flow_adjoint.cpp`](examples/flow_adjoint.cpp) | The **entry point**. One binary, four run modes dispatched from `main()`. Shows the TypeTag wiring and the `--adjoint-mode` switch. |
+| 1 | [`examples/FlowAdjointMain.hpp`](examples/FlowAdjointMain.hpp) | The **entry point** (`flow_adjoint.cpp` only calls it). One binary, four run modes dispatched from `flowAdjointMain()`. Shows the TypeTag wiring and the `--adjoint-mode` switch. |
 | 2 | [`AdjointFlowProblem.hpp`](opm/adjoint/AdjointFlowProblem.hpp) | The **forward hook**. See how recording piggybacks on `beginEpisode`/`endTimeStep` without touching the simulator. |
 | 3 | [`AdjointRecorder.hpp`](opm/adjoint/AdjointRecorder.hpp) | **What gets captured** each substep (state snapshots, optionally the converged system). |
 | 4 | [`AdjointMeta.hpp`](opm/adjoint/AdjointMeta.hpp) + [`AdjointStorage.hpp`](opm/adjoint/AdjointStorage.hpp) | The **archive contract**: the per-substep metadata list and the three storage backends. Skim; come back for detail. |
@@ -90,7 +90,7 @@ noted.
 | 9 | [`AdjointResidualEvaluator.hpp`](opm/adjoint/AdjointResidualEvaluator.hpp) | The **stencil-local residual/Jacobian evaluator** behind the `general`/`general-ad` gradient paths and the replay self-checks. |
 | 10 | The rest, on demand | `AdjointEndpointGradients.hpp`, `AdjointParallel.hpp`, `AdjointObjectiveSpec.hpp` / `AdjointConfigFile.hpp` / `AdjointParameters.*`, `AdjointDeckWarnings.hpp`, `AdjointWellModel.hpp`, `AdjointSystemIO.hpp`. |
 
-**If you only have 20 minutes:** read `flow_adjoint.cpp` `main()`, then
+**If you only have 20 minutes:** read `flowAdjointMain()` in `FlowAdjointMain.hpp`, then
 `AdjointSolver::run()` ([`AdjointSolver.hpp:192`](opm/adjoint/AdjointSolver.hpp)) with
 this guide's [§6](#6-the-backward-sweep-in-detail-adjointsolverrun) open beside it.
 
@@ -134,7 +134,7 @@ are written and the large archive is not re-read per optimizer iteration.
 
 | File | Role | Core symbol |
 |---|---|---|
-| `examples/flow_adjoint.cpp` | entry point, TypeTag, mode dispatch | `AdjointMain`, `main()` |
+| `examples/FlowAdjointMain.hpp` | entry point, TypeTag, mode dispatch | `AdjointMain`, `flowAdjointMain()` |
 | `AdjointFlowProblem.hpp` | forward-run recording hook | `AdjointFlowProblem` |
 | `AdjointRecorder.hpp` | per-substep state/system capture | `AdjointRecorder` |
 | `AdjointReplay.hpp` | backward re-linearization (Milestone A) | `AdjointReplay` |
@@ -173,7 +173,7 @@ through overrides.
   capture the Newton-iteration count and to flush the archive.
 - **`oneStopArchive()` `:78`** is a `static shared_ptr<AdjointArchive>&`; when non-null the
   recorder writes into that shared in-RAM archive (the one-stop path set up in
-  `flow_adjoint.cpp:126`).
+  `FlowAdjointMain.hpp:141`).
 
 ### 5.2 `AdjointRecorder` — what is captured ([`AdjointRecorder.hpp`](opm/adjoint/AdjointRecorder.hpp))
 

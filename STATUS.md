@@ -112,7 +112,7 @@ window_days). Loader `AdjointConfigFile.hpp` (boost::property_tree); the
 TypeTag-free `AdjointObjectiveSpec.hpp` is shared by the CLI parser and the
 loader. Guarded by ctest `adjoint_config_spe1` (config == equivalent flags;
 CLI overrides JSON). The JSON `mode` is now honoured by the run-mode dispatch
-(the argv peek in `flow_adjoint.cpp` falls back to the config's `mode` when no
+(the argv peek in `FlowAdjointMain.hpp` falls back to the config's `mode` when no
 `--adjoint-mode` is on the command line), so a config file is **self-contained**
 — ERT/Everest can hand over only the JSON and still select `onestop`.
 
