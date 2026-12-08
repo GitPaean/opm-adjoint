@@ -139,7 +139,7 @@ public:
         info.*def.field += delta;
 
         // materialLawParams(cell) is the multiplexer params; the scaled
-        // points sit on the concrete 3-phase params underneath.
+        // points sit on the concrete 3-phase or gas-water params underneath.
         auto& matParams = manager.materialLawParams(cell);
         switch (matParams.approach()) {
         case EclMultiplexerApproach::Default:
@@ -154,10 +154,20 @@ public:
             reinit_(matParams.template getRealParams<EclMultiplexerApproach::Stone2>(),
                     manager, info);
             break;
+        case EclMultiplexerApproach::TwoPhase: {
+            auto& params = matParams.template getRealParams<EclMultiplexerApproach::TwoPhase>();
+            if (params.approach() != EclTwoPhaseApproach::GasWater) {
+                OPM_THROW(std::runtime_error,
+                          "End-point gradients support two-phase gas-water only");
+            }
+            params.gasWaterParams().drainageParams().scaledPoints()
+                .init(info, manager.gasWaterConfig(), EclTwoPhaseSystemType::GasWater);
+            break;
+        }
         default:
             OPM_THROW(std::runtime_error,
-                      "End-point gradients support 3-phase material laws only "
-                      "(Default/Stone1/Stone2)");
+                      "End-point gradients support 3-phase material laws "
+                      "(Default/Stone1/Stone2) and two-phase gas-water only");
         }
     }
 

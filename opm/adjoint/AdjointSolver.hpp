@@ -99,6 +99,9 @@ public:
     using SparseMatrixAdapter = GetPropType<TypeTag, Properties::SparseMatrixAdapter>;
 
     static constexpr int numEq = getPropValue<TypeTag, Properties::NumEq>();
+    // The coupled-system backward solve is built on opm's system_cpr types,
+    // which are fixed to 3-phase blackoil.
+    static constexpr bool coupledSystemSupported = numEq == 3;
 
     using IntensiveQuantities = GetPropType<TypeTag, Properties::IntensiveQuantities>;
     //! \brief One-derivative AD type: the parameter seed for exact, one-pass
@@ -168,6 +171,12 @@ public:
                                 pressureIndex);
         coupledSystemSolve_ = linearSolver_.solvesCoupledSystem();
         if (coupledSystemSolve_) {
+            if constexpr (!coupledSystemSupported) {
+                OPM_THROW(std::runtime_error, fmt::format(
+                          "--adjoint-linear-solver={} needs the 3-phase "
+                          "blackoil model; use umfpack or cprt",
+                          linearSolver));
+            }
             if (parallel_.parallel() && linearSolver == "system_umfpack") {
                 OPM_THROW(std::runtime_error,
                           "--adjoint-linear-solver=system_umfpack is a "
@@ -372,8 +381,10 @@ public:
                 // transpose them. No Schur fold, so the reservoir matrix keeps
                 // its plain neighbour sparsity and
                 // --matrix-add-well-contributions is not needed.
-                wellStructureChanged = wellSystem_.update(
-                    numCells, simulator_.problem().wellModel());
+                if constexpr (coupledSystemSupported) {
+                    wellStructureChanged = wellSystem_.update(
+                        numCells, simulator_.problem().wellModel());
+                }
             } else {
                 // Schur-reduced matrix: A -= C^T D^-1 B (in place on the
                 // linearizer's matrix; it is re-assembled in the next
@@ -389,9 +400,11 @@ public:
             // AdjointLinearSolver::solveTransposedSystem).
             t0 = tick();
             if (coupledSystemSolve_) {
-                linearSolver_.solveTransposedSystem(
-                    jacobian.istlMatrix(), wellSystem_.transposed(),
-                    wellStructureChanged, rhs, lambda);
+                if constexpr (coupledSystemSupported) {
+                    linearSolver_.solveTransposedSystem(
+                        jacobian.istlMatrix(), wellSystem_.transposed(),
+                        wellStructureChanged, rhs, lambda);
+                }
             } else {
                 linearSolver_.solveTransposed(jacobian.istlMatrix(), rhs, lambda);
             }
