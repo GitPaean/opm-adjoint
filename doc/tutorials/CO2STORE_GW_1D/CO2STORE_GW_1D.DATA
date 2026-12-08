@@ -2,8 +2,8 @@
 -- injector in the first cell, brine producer in the last. The initial
 -- state is set explicitly, with gas above its critical saturation in every
 -- cell, so the end points do not change the initial state and no cell
--- crosses a critical saturation. Perturbed parameters live in the two
--- include files.
+-- crosses a critical saturation. Perturbed parameters live in the include
+-- files. FIPNUM groups the cells in pairs for the fluid-in-place objective.
 
 RUNSPEC
 TITLE
@@ -44,6 +44,8 @@ PERMZ
  6*10.0 /
 INCLUDE
  'multx.inc' /
+INCLUDE
+ 'multpv.inc' /
 
 PROPS
 ROCK
@@ -66,6 +68,10 @@ SWFN
 INCLUDE
  'endpoint.inc' /
 
+REGIONS
+FIPNUM
+ 1 1 2 2 3 3 /
+
 SOLUTION
 PRESSURE
  6*150.0 /
@@ -79,6 +85,8 @@ TEMPI
 SUMMARY
 WBHP
  'INJ' 'PROD' /
+RGIP
+/
 
 SCHEDULE
 WELSPECS

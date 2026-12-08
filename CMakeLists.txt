@@ -190,18 +190,22 @@ add_test(NAME adjoint_fd_endpoint_swl_stencil
           ${_testout}/fd_endpoint_swl_stencil
           SWL 0.0 1e-5 1e-3 pressure-average "" stencil)
 # Gas-water build on a 1D CO2STORE deck: exact replay, and FD checks of
-# the transmissibility and end-point gradients for BHP and rate objectives.
+# the transmissibility, PV and end-point gradients for BHP, rate and
+# fluid-in-place objectives. {ref} is a reference run with MULTX halved.
 set(_gw1d ${_tutorials}/CO2STORE_GW_1D)
 add_test(NAME adjoint_replay_gaswater
   COMMAND ${PROJECT_SOURCE_DIR}/tests/run-adjoint-replay-test.sh
           $<TARGET_FILE:flow_adjoint_gaswater>
           ${_gw1d}/CO2STORE_GW_1D.DATA ${_testout}/replay_gaswater)
-foreach(_case MULTX:bhp:INJ KRG:bhp:INJ SGCR:bhp:INJ SWCR:bhp:INJ KRW:bhp:INJ
-              KRG:rate:PROD:gas MULTX:rate:PROD:water)
+foreach(_case MULTX:bhp:INJ MULTPV:bhp:INJ KRG:bhp:INJ SGCR:bhp:INJ
+              SWCR:bhp:INJ KRW:bhp:INJ KRG:rate:PROD:gas MULTX:rate:PROD:water
+              MULTX:matchfip:gas:{ref} MULTPV:matchfip:gas:{ref}
+              KRG:matchfip:gas:{ref})
   string(REPLACE ":" ";" _parts ${_case})
   list(POP_FRONT _parts _param)
   list(JOIN _parts ":" _objective)
   string(REPLACE ":" "_" _name ${_case})
+  string(REPLACE "_{ref}" "" _name ${_name})
   add_test(NAME adjoint_fd_gaswater_${_name}
     COMMAND python3 ${PROJECT_SOURCE_DIR}/tests/run-adjoint-fd-gaswater-test.py
             $<TARGET_FILE:flow_adjoint_gaswater> ${_gw1d} CO2STORE_GW_1D
