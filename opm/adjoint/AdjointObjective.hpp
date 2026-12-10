@@ -41,6 +41,10 @@
  *    J = sum_k dt sum_r (V_r(x_k) - V_r,obs(t))^2, where V_r is the
  *    surface volume of the phase's component in region r (free and
  *    dissolved, as R?IP reports it) and V_r,obs the reference run's R?IP:r.
+ *    <phase> may also be gasfree (gas in the gas phase, RGIPG) or
+ *    gasdissolved (gas in the liquid, RGIPL), and several parts may be
+ *    summed with weights: "gasfree+gasdissolved*4" adds
+ *    4 sum_k dt sum_r (RGIPL_r - RGIPL_r,obs)^2 to the free-gas misfit.
  *    Takes :w=, :t0=, :t1= like the rate family; the window defaults to the
  *    reference summary's span. In place scales with pore volume, so this
  *    objective also has an explicit PV-multiplier derivative
@@ -155,9 +159,7 @@ public:
             }
         }
         if (kind_ == Kind::FipMatchRef) {
-            std::tie(fip_.canonicalPhaseIdx, fip_.canonicalCompIdx) =
-                canonicalIndices_(spec.phase);
-            fip_.keyword = fipKeyword_(spec.phase);
+            fip_.parts = fipParts_(spec.phase);
             fip_.referenceCase = spec.referenceCase;
             fip_.weight = spec.weight;
             fip_.windowStartDays = spec.windowStartDays;
@@ -286,10 +288,12 @@ public:
     {
         if (kind_ == Kind::FipMatchRef) {
             const auto& step = fipStep_(simulator, k, dt);
-            for (std::size_t i = 0; i < step.inPlace.size(); ++i) {
-                const Scalar f = step.factor[fip_.region[i]];
-                for (int pvIdx = 0; pvIdx < numEq; ++pvIdx) {
-                    gradient[i][pvIdx] += f * step.inPlace[i].derivative(pvIdx);
+            for (std::size_t p = 0; p < step.inPlace.size(); ++p) {
+                for (std::size_t i = 0; i < step.inPlace[p].size(); ++i) {
+                    const Scalar f = step.factor[p][fip_.region[i]];
+                    for (int pvIdx = 0; pvIdx < numEq; ++pvIdx) {
+                        gradient[i][pvIdx] += f * step.inPlace[p][i].derivative(pvIdx);
+                    }
                 }
             }
             return;
@@ -317,10 +321,12 @@ public:
             return;
         }
         const auto& step = fipStep_(simulator, k, dt);
-        for (std::size_t i = 0; i < step.inPlace.size(); ++i) {
-            if (!par_ || par_->interior(i)) {
-                gradientPv[i] += step.factor[fip_.region[i]] *
-                                 step.inPlace[i].value();
+        for (std::size_t p = 0; p < step.inPlace.size(); ++p) {
+            for (std::size_t i = 0; i < step.inPlace[p].size(); ++i) {
+                if (!par_ || par_->interior(i)) {
+                    gradientPv[i] += step.factor[p][fip_.region[i]] *
+                                     step.inPlace[p][i].value();
+                }
             }
         }
     }
@@ -362,6 +368,20 @@ public:
     }
 
 private:
+    //! What a matchfip part counts in each cell.
+    enum class FipQuantity { Component, FreeGas, DissolvedGas };
+
+    //! One weighted part of the matchfip objective.
+    struct FipPart
+    {
+        FipQuantity quantity{FipQuantity::Component};
+        unsigned canonicalPhaseIdx{0};
+        unsigned canonicalCompIdx{0};
+        std::string keyword{};          //!< ROIP | RWIP | RGIP | RGIPG | RGIPL
+        Scalar weight{1.0};
+        std::vector<std::vector<Scalar>> obsValues;  //!< [region][time], SI
+    };
+
     //! Whether the schedule has defined \p well at the report step being
     //! replayed. This asks the schedule and not the well state, which in a
     //! parallel run also lacks the wells of other ranks.
@@ -532,6 +552,69 @@ private:
         return phase == "oil" ? "ROIP" : phase == "water" ? "RWIP" : "RGIP";
     }
 
+    //! \brief Parse the matchfip phase "<part>[*<w>][+<part>[*<w>]]...".
+    static std::vector<FipPart> fipParts_(const std::string& spec)
+    {
+        std::vector<FipPart> parts;
+        std::size_t pos = 0;
+        while (true) {
+            const auto plus = spec.find('+', pos);
+            std::string name = spec.substr(pos, plus == std::string::npos
+                                                ? std::string::npos : plus - pos);
+            FipPart part;
+            if (const auto star = name.find('*'); star != std::string::npos) {
+                part.weight = std::stod(name.substr(star + 1));
+                name.erase(star);
+            }
+            if (name == "gasfree" || name == "gasdissolved") {
+                part.quantity = name == "gasfree" ? FipQuantity::FreeGas
+                                                  : FipQuantity::DissolvedGas;
+                part.canonicalPhaseIdx = FluidSystem::gasPhaseIdx;
+                part.keyword = name == "gasfree" ? "RGIPG" : "RGIPL";
+            } else {
+                std::tie(part.canonicalPhaseIdx, part.canonicalCompIdx) =
+                    canonicalIndices_(name);
+                part.keyword = fipKeyword_(name);
+            }
+            parts.push_back(std::move(part));
+            if (plus == std::string::npos) {
+                return parts;
+            }
+            pos = plus + 1;
+        }
+    }
+
+    //! \brief In place of \p part per bulk volume of one cell: the
+    //!        component's storage term, or the gas in the gas phase or in
+    //!        the liquid (the oil if active, else the water), as the
+    //!        in-place reports split it.
+    static Evaluation cellInPlace_(const FipPart& part,
+                                   const IntensiveQuantities& iq,
+                                   const Dune::FieldVector<Evaluation, numEq>& storage)
+    {
+        const auto& fs = iq.fluidState();
+        const auto inPhase = [&](unsigned phaseIdx) {
+            return fs.saturation(phaseIdx) * fs.invB(phaseIdx) * iq.porosity();
+        };
+        switch (part.quantity) {
+        case FipQuantity::Component:
+            return storage[Indices::conti0EqIdx +
+                           FluidSystem::canonicalToActiveCompIdx(part.canonicalCompIdx)];
+        case FipQuantity::FreeGas:
+            return inPhase(FluidSystem::gasPhaseIdx);
+        case FipQuantity::DissolvedGas:
+            if (FluidSystem::phaseIsActive(FluidSystem::oilPhaseIdx)) {
+                return FluidSystem::enableDissolvedGas()
+                    ? Evaluation{fs.Rs() * inPhase(FluidSystem::oilPhaseIdx)}
+                    : Evaluation{0.0};
+            }
+            return FluidSystem::enableDissolvedGasInWater()
+                ? Evaluation{fs.Rsw() * inPhase(FluidSystem::waterPhaseIdx)}
+                : Evaluation{0.0};
+        }
+        return Evaluation{0.0};
+    }
+
     //! \brief The matchfip objective at substep \p k (state x_k, length
     //!        \p dt): its value, the per-cell in place with derivatives, and
     //!        per region the factor dJ_k/dV_r. Cached, so that the value and
@@ -548,9 +631,11 @@ private:
         step.k = k;
         step.time = simulator.time();
         step.value = 0.0;
-        const std::size_t numRegions = fip_.obsValues.size();
-        step.factor.assign(numRegions, 0.0);
-        step.inPlace.assign(fip_.region.size(), Evaluation{0.0});
+        const std::size_t numRegions = fip_.present.size();
+        const std::size_t numParts = fip_.parts.size();
+        step.factor.assign(numParts, std::vector<Scalar>(numRegions, 0.0));
+        step.inPlace.assign(numParts,
+                            std::vector<Evaluation>(fip_.region.size(), Evaluation{0.0}));
 
         const Scalar tEndDays = (simulator.time() + dt) / 86400.0;
         if (tEndDays < fip_.windowStartDays || tEndDays > fip_.windowEndDays) {
@@ -561,40 +646,46 @@ private:
         // way the in-place reports count it (pore volume at the current
         // pressure; dissolved gas included).
         const auto& model = simulator.model();
-        const unsigned eqIdx = Indices::conti0EqIdx +
-            FluidSystem::canonicalToActiveCompIdx(fip_.canonicalCompIdx);
-        std::vector<Scalar> regionValue(numRegions, 0.0);
+        std::vector<std::vector<Scalar>> regionValue(numParts,
+                                                     std::vector<Scalar>(numRegions, 0.0));
         IntensiveQuantities iq;
         Dune::FieldVector<Evaluation, numEq> storage;
-        for (std::size_t i = 0; i < step.inPlace.size(); ++i) {
+        for (std::size_t i = 0; i < fip_.region.size(); ++i) {
             iq.update(simulator.problem(), model.solution(/*timeIdx=*/0)[i],
                       i, /*timeIdx=*/0);
             LocalResidual::template computeStorage<Evaluation>(storage, iq);
-            step.inPlace[i] = storage[eqIdx] * model.dofTotalVolume(i);
-            if (!par_ || par_->interior(i)) {
-                regionValue[fip_.region[i]] += step.inPlace[i].value();
+            for (std::size_t p = 0; p < numParts; ++p) {
+                step.inPlace[p][i] = cellInPlace_(fip_.parts[p], iq, storage) *
+                                     model.dofTotalVolume(i);
+                if (!par_ || par_->interior(i)) {
+                    regionValue[p][fip_.region[i]] += step.inPlace[p][i].value();
+                }
             }
         }
 
-        const Scalar w = fip_.weight * dt;
-        for (std::size_t r = 0; r < numRegions; ++r) {
-            if (!fip_.present[r]) {
-                continue;
+        for (std::size_t p = 0; p < numParts; ++p) {
+            const auto& part = fip_.parts[p];
+            const Scalar w = fip_.weight * part.weight * dt;
+            for (std::size_t r = 0; r < numRegions; ++r) {
+                if (!fip_.present[r]) {
+                    continue;
+                }
+                const Scalar value = par_ ? par_->sum(regionValue[p][r])
+                                          : regionValue[p][r];
+                const Scalar diff = value - fipObserved_(part, r, tEndDays);
+                step.value += w * diff * diff;
+                step.factor[p][r] = 2.0 * w * diff;
             }
-            const Scalar value = par_ ? par_->sum(regionValue[r]) : regionValue[r];
-            const Scalar diff = value - fipObserved_(r, tEndDays);
-            step.value += w * diff * diff;
-            step.factor[r] = 2.0 * w * diff;
         }
         return step;
     }
 
     //! \brief Observed in place of region \p r at \p tDays (linear in time,
     //!        held constant outside the reference span).
-    Scalar fipObserved_(std::size_t r, Scalar tDays) const
+    Scalar fipObserved_(const FipPart& part, std::size_t r, Scalar tDays) const
     {
         const auto& times = fip_.obsTimes;
-        const auto& values = fip_.obsValues[r];
+        const auto& values = part.obsValues[r];
         if (tDays <= times.front()) {
             return values.front();
         }
@@ -607,33 +698,13 @@ private:
         return (1.0 - w) * values[hi - 1] + w * values[hi];
     }
 
-    //! \brief Read FIPNUM and the reference run's R?IP:<r> vectors.
-    void loadFip_(const Simulator& simulator) const
+    //! \brief Read \p part's region vectors from the reference summary, in SI.
+    static void readFipPart_(const EclIO::ESmry& summary, std::size_t numRegions,
+                             FipPart& part)
     {
-        if (!FluidSystem::phaseIsActive(fip_.canonicalPhaseIdx)) {
-            OPM_THROW(std::runtime_error,
-                      "Adjoint objective matchfip: phase is not active in this model");
-        }
-        EclIO::ESmry summary(fip_.referenceCase);
-        summary.loadData();
-        const auto& time = summary.get("TIME");  // days
-        fip_.obsTimes.assign(time.begin(), time.end());
-        if (fip_.obsTimes.empty()) {
-            OPM_THROW(std::runtime_error,
-                      "Adjoint objective matchfip: empty reference summary " +
-                      fip_.referenceCase);
-        }
-
-        // Regions 1..R; R from the reference keys. A region the reference
-        // does not report gets no observation and must not occur here.
-        std::size_t numRegions = 0;
-        for (const auto& key : summary.keywordList(fip_.keyword + ":*")) {
-            numRegions = std::max<std::size_t>(numRegions,
-                                               std::stoul(key.substr(fip_.keyword.size() + 1)));
-        }
-        fip_.obsValues.assign(numRegions, {});
+        part.obsValues.assign(numRegions, {});
         for (std::size_t r = 0; r < numRegions; ++r) {
-            const std::string key = fip_.keyword + ":" + std::to_string(r + 1);
+            const std::string key = part.keyword + ":" + std::to_string(r + 1);
             if (!summary.hasKey(key)) {
                 continue;
             }
@@ -651,9 +722,42 @@ private:
                           " in the reference summary (supported: SM3, MSCF, STB)");
             }
             const auto& values = summary.get(key);
-            fip_.obsValues[r].resize(values.size());
-            std::ranges::transform(values, fip_.obsValues[r].begin(),
+            part.obsValues[r].resize(values.size());
+            std::ranges::transform(values, part.obsValues[r].begin(),
                                    [toSi](float v) { return static_cast<Scalar>(v) * toSi; });
+        }
+    }
+
+    //! \brief Read FIPNUM and the reference run's R?IP:<r> vectors.
+    void loadFip_(const Simulator& simulator) const
+    {
+        for (const auto& part : fip_.parts) {
+            if (!FluidSystem::phaseIsActive(part.canonicalPhaseIdx)) {
+                OPM_THROW(std::runtime_error,
+                          "Adjoint objective matchfip: phase is not active in this model");
+            }
+        }
+        EclIO::ESmry summary(fip_.referenceCase);
+        summary.loadData();
+        const auto& time = summary.get("TIME");  // days
+        fip_.obsTimes.assign(time.begin(), time.end());
+        if (fip_.obsTimes.empty()) {
+            OPM_THROW(std::runtime_error,
+                      "Adjoint objective matchfip: empty reference summary " +
+                      fip_.referenceCase);
+        }
+
+        // Regions 1..R; R from the reference keys. A region the reference
+        // does not report gets no observation and must not occur here.
+        std::size_t numRegions = 0;
+        for (const auto& part : fip_.parts) {
+            for (const auto& key : summary.keywordList(part.keyword + ":*")) {
+                numRegions = std::max<std::size_t>(numRegions,
+                                                   std::stoul(key.substr(part.keyword.size() + 1)));
+            }
+        }
+        for (auto& part : fip_.parts) {
+            readFipPart_(summary, numRegions, part);
         }
 
         const auto& fipnum = simulator.vanguard().eclState().fieldProps().get_int("FIPNUM");
@@ -667,12 +771,14 @@ private:
         std::vector<Scalar> cellCount(numRegions, 0.0);
         for (std::size_t i = 0; i < numCells; ++i) {
             const int r = fipnum[i] - 1;
-            if (r < 0 || static_cast<std::size_t>(r) >= numRegions ||
-                fip_.obsValues[r].empty()) {
-                OPM_THROW(std::runtime_error, fmt::format(
-                          "Adjoint objective matchfip: FIPNUM region {} has no "
-                          "{} vector in the reference summary {}", fipnum[i],
-                          fip_.keyword, fip_.referenceCase));
+            for (const auto& part : fip_.parts) {
+                if (r < 0 || static_cast<std::size_t>(r) >= numRegions ||
+                    part.obsValues[r].empty()) {
+                    OPM_THROW(std::runtime_error, fmt::format(
+                              "Adjoint objective matchfip: FIPNUM region {} has no "
+                              "{} vector in the reference summary {}", fipnum[i],
+                              part.keyword, fip_.referenceCase));
+                }
             }
             fip_.region[i] = r;
             if (!par_ || par_->interior(i)) {
@@ -751,9 +857,7 @@ private:
     //! matchfip objective: FIPNUM regions against a reference summary.
     struct FipMatch
     {
-        unsigned canonicalPhaseIdx{0};
-        unsigned canonicalCompIdx{0};
-        std::string keyword{};          //!< ROIP | RWIP | RGIP
+        std::vector<FipPart> parts{};
         std::string referenceCase{};
         Scalar weight{1.0};
         Scalar windowStartDays{-std::numeric_limits<Scalar>::max()};
@@ -764,7 +868,6 @@ private:
         std::vector<int> region;                     //!< 0-based, per local cell
         std::vector<bool> present;                   //!< region has cells
         std::vector<Scalar> obsTimes;                //!< days
-        std::vector<std::vector<Scalar>> obsValues;  //!< [region][time], SI
     };
 
     //! One substep of the matchfip objective (see fipStep_).
@@ -773,8 +876,8 @@ private:
         int k{-1};
         double time{0.0};
         Scalar value{0.0};
-        std::vector<Scalar> factor;       //!< dJ_k/dV_r per region
-        std::vector<Evaluation> inPlace;  //!< per local cell, d/dx_i
+        std::vector<std::vector<Scalar>> factor;       //!< [part][region] dJ_k/dV_r
+        std::vector<std::vector<Evaluation>> inPlace;  //!< [part][local cell], d/dx_i
     };
 
     Kind kind_{Kind::PressureAverage};

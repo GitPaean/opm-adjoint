@@ -243,6 +243,19 @@ foreach(_case MULTX:bhp:INJ KRG:bhp:INJ
             CO2STORE_GW_1D_DIS ${_param}
             ${_testout}/fd_gaswater_dissolution_${_name} 1e-4 1e-5 ${_objective})
 endforeach()
+# Free and dissolved gas matched separately.
+add_test(NAME adjoint_fd_gaswater_dissolution_MULTX_matchfip_split
+  COMMAND python3 ${PROJECT_SOURCE_DIR}/tests/run-adjoint-fd-gaswater-test.py
+          $<TARGET_FILE:flow_adjoint_gaswater_dissolution> ${_gw1d}
+          CO2STORE_GW_1D_DIS MULTX
+          ${_testout}/fd_gaswater_dissolution_MULTX_matchfip_split 1e-4 1e-5
+          matchfip:gasfree+gasdissolved*4:{ref})
+add_test(NAME adjoint_fd_gaswater_dissolution_MULTPV_matchfip_gasdissolved
+  COMMAND python3 ${PROJECT_SOURCE_DIR}/tests/run-adjoint-fd-gaswater-test.py
+          $<TARGET_FILE:flow_adjoint_gaswater_dissolution> ${_gw1d}
+          CO2STORE_GW_1D_DIS MULTPV
+          ${_testout}/fd_gaswater_dissolution_MULTPV_matchfip_gasdissolved 1e-4 1e-5
+          matchfip:gasdissolved:{ref})
 # MULTPV with the BHP objective agrees with FD to about 1e-4 only. The
 # analytic, general and general-ad PV gradients agree to 1e-9, so the gap is
 # outside the storage term; its source is not yet found.
