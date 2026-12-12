@@ -36,16 +36,20 @@
 #ifndef OPM_ADJOINT_FLOW_PROBLEM_HPP
 #define OPM_ADJOINT_FLOW_PROBLEM_HPP
 
+#include <opm/common/ErrorMacros.hpp>
+
 #include <opm/models/utils/parametersystem.hpp>
 #include <opm/models/utils/propertysystem.hh>
 
 #include <opm/simulators/flow/FlowProblemBlackoil.hpp>
 #include <opm/simulators/timestepping/SimulatorReport.hpp>
 
+#include <opm/adjoint/AdjointFaceBlend.hpp>
 #include <opm/adjoint/AdjointParameters.hpp>
 #include <opm/adjoint/AdjointRecorder.hpp>
 
 #include <memory>
+#include <string>
 
 namespace Opm {
 
@@ -63,6 +67,13 @@ public:
         // permeability chain rule; must be enabled before finishInit()
         // triggers the transmissibility update.
         this->transmissibilities_.setStoreHalfTrans(true);
+        if (const std::string path = Parameters::Get<Parameters::AdjointFaceBlend>();
+            !path.empty()) {
+            if (simulator.vanguard().grid().comm().size() > 1) {
+                OPM_THROW(std::runtime_error, "The face blend needs a serial run");
+            }
+            Adjoint::FaceBlend::instance().load(path);
+        }
     }
 
     static void registerParameters()

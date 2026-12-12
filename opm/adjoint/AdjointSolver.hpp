@@ -46,6 +46,7 @@
 #include <opm/models/utils/propertysystem.hh>
 
 #include <opm/adjoint/AdjointEndpointGradients.hpp>
+#include <opm/adjoint/AdjointFaceBlend.hpp>
 #include <opm/adjoint/AdjointLinearSolver.hpp>
 #include <opm/adjoint/AdjointObjective.hpp>
 #include <opm/adjoint/AdjointParallel.hpp>
@@ -433,6 +434,7 @@ public:
             } else {
                 accumulateGradients_(step.dt, lambda);
             }
+            accumulateFaceBlend_(lambda);
             auto tg2 = tick();
             accumulatePermWellTerm_(lambda);
             auto tg3 = tick();
@@ -1148,6 +1150,40 @@ private:
         }
     }
 
+    //! \brief Face-blend weight gradient (AdjointFaceBlend.hpp). The flux
+    //!        is linear in the weight w of its face, so dR/dw is the
+    //!        directed face term at w = 1 minus that at w = 0, in R_I and R_J.
+    void accumulateFaceBlend_(const Vector& lambda)
+    {
+        if constexpr (requires { LocalResidual::hasFaceBlend; }) {
+            if (!Adjoint::FaceBlend::instance().active()) {
+                return;
+            }
+            ensureFaces_();
+            gradientFaceBlend_.resize(faces_.size(), 0.0);
+            AdjointResidualEvaluator<TypeTag> evaluator(simulator_);
+            using EqVec = typename AdjointResidualEvaluator<TypeTag>::EqVector;
+            const auto& neighborInfo =
+                simulator_.model().linearizer().getNeighborInfo();
+            EqVec rI1(0.0), rI0(0.0), rJ1(0.0), rJ0(0.0);
+            for (std::size_t f = 0; f < faces_.size(); ++f) {
+                const unsigned globI = static_cast<unsigned>(faces_[f].first);
+                const unsigned globJ = faces_[f].second;
+                const auto [nbIJ, nbJI] = faceEntries_(neighborInfo, f);
+                evaluator.evalFaceTermWeighted(globI, *nbIJ, 1.0, rI1);
+                evaluator.evalFaceTermWeighted(globI, *nbIJ, 0.0, rI0);
+                evaluator.evalFaceTermWeighted(globJ, *nbJI, 1.0, rJ1);
+                evaluator.evalFaceTermWeighted(globJ, *nbJI, 0.0, rJ0);
+                Scalar g = 0.0;
+                for (int eq = 0; eq < numEq; ++eq) {
+                    g += lambda[globI][eq] * (rI1[eq] - rI0[eq]) +
+                         lambda[globJ][eq] * (rJ1[eq] - rJ0[eq]);
+                }
+                gradientFaceBlend_[f] += g;
+            }
+        }
+    }
+
     //! \brief A face incident to a cell: its index in faces_, the neighbour
     //!        cell and the permeability direction (X/Y/Z -> 0/1/2; NNCs are
     //!        skipped).
@@ -1850,6 +1886,18 @@ private:
             transLines.push_back(line.str());
         }
         transLines = parallel_.gatherLines(transLines);
+        std::vector<std::string> blendLines;
+        for (std::size_t f = 0; f < gradientFaceBlend_.size(); ++f) {
+            if (!ownedFace_.empty() && !ownedFace_[f]) {
+                continue;
+            }
+            std::ostringstream line;
+            line.precision(16);
+            line << faceId_(faces_[f].first) << " " << faceId_(faces_[f].second)
+                 << " " << gradientFaceBlend_[f];
+            blendLines.push_back(line.str());
+        }
+        blendLines = parallel_.gatherLines(blendLines);
         // Well outputs are naturally partitioned (a well lives on one rank).
         std::vector<std::string> wellCtrlLines;
         for (const auto& [well, value] : controlGradient_) {
@@ -1902,6 +1950,15 @@ private:
             os << "# dJ/d(tmult_f): cellI cellJ gradient (J = " << objectiveValue
                << ")\n";
             for (const auto& line : transLines) {
+                os << line << "\n";
+            }
+        }
+        if (!blendLines.empty()) {
+            std::ofstream os(base + ".ADJOINT_GRADIENTS_FACEBLEND.txt");
+            os.precision(16);
+            os << "# dJ/d(face blend weight): cellI cellJ gradient (J = "
+               << objectiveValue << ")\n";
+            for (const auto& line : blendLines) {
                 os << line << "\n";
             }
         }
@@ -2192,6 +2249,7 @@ private:
     //! the (J->I) entry in J's row (I = faces_[f].first).
     std::vector<std::array<unsigned, 2>> facePos_;
     std::vector<Scalar> gradientTrans_;
+    std::vector<Scalar> gradientFaceBlend_;
     std::vector<std::string> wellAdjointLog_;
     std::map<std::string, Scalar> controlGradient_;
     //! well -> active-control-mode -> dJ/d(that mode's target).

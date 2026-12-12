@@ -36,6 +36,7 @@
 #include <opm/models/discretization/common/tpfalinearizer.hh>
 
 #include <opm/adjoint/AdjointConfigFile.hpp>
+#include <opm/adjoint/AdjointFaceBlend.hpp>
 #include <opm/adjoint/AdjointFlowProblem.hpp>
 #include <opm/adjoint/AdjointParameters.hpp>
 #include <opm/adjoint/AdjointSegmentSource.hpp>
@@ -64,7 +65,7 @@ struct Linearizer<TypeTag, TTag::FlowAdjointProblem>
 
 template<class TypeTag>
 struct LocalResidual<TypeTag, TTag::FlowAdjointProblem>
-{ using type = BlackOilLocalResidualTPFA<TypeTag>; };
+{ using type = BlackOilLocalResidualTPFABlend<TypeTag>; };
 
 template<class TypeTag>
 struct EnableDiffusion<TypeTag, TTag::FlowAdjointProblem>

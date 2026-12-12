@@ -210,6 +210,28 @@ public:
         }
     }
 
+    //! \brief One directed face-flux contribution to R_globI, as
+    //!        evalFaceTerm, with the face blend weight set to \p w
+    //!        (AdjointFaceBlend.hpp) instead of the face's own.
+    template<class NbInfo, class ResBlock>
+    void evalFaceTermWeighted(unsigned globI, const NbInfo& nb, double w,
+                              ResBlock& res) const
+    {
+        const auto& model = simulator_.model();
+        const auto& problem = simulator_.problem();
+        const auto& iqIn = model.intensiveQuantities(globI, 0);
+        const auto& iqEx = model.intensiveQuantities(nb.neighbor, 0);
+        RateVector flux(0.0);
+        RateVector darcy(0.0);
+        LocalResidual::computeFluxWeighted(flux, darcy, globI, nb.neighbor, iqIn,
+                                           iqEx, nb.res_nbinfo,
+                                           problem.moduleParams(), w);
+        const Scalar area = nb.res_nbinfo.faceArea;
+        for (int eq = 0; eq < numEq; ++eq) {
+            res[eq] = scalarValue_(flux[eq]) * area;
+        }
+    }
+
     //! \brief Residual of all grid cells (value pass), sized to numGridDof.
     void evalResidual(GlobalEqVector& out) const
     {

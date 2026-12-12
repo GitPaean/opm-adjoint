@@ -133,6 +133,11 @@ void registerAdjointParameters()
     Parameters::Register<Parameters::AdjointEndpoints>
         ("Comma-separated saturation end-point parameters for adjoint "
          "gradients (SWL, SWCR, KRW, ...); empty disables");
+    Parameters::Register<Parameters::AdjointFaceBlend>
+        ("File of per-face weights that blend the relative permeabilities "
+         "in the face fluxes with those of a segregated layer; empty "
+         "disables. Its gradient is written to "
+         "<CASE>.ADJOINT_GRADIENTS_FACEBLEND.txt");
     Parameters::Register<Parameters::AdjointObjective>
         ("Objective function for adjoint gradient runs: 'pressure-average' "
          "or 'bhp:<WELL>' (time-integrated bottom-hole pressure)");

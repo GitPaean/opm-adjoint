@@ -21,6 +21,7 @@ list (APPEND PROGRAM_SOURCE_FILES
 )
 
 list (APPEND PUBLIC_HEADER_FILES
+  opm/adjoint/AdjointFaceBlend.hpp
   opm/adjoint/AdjointFlowProblem.hpp
   opm/adjoint/AdjointLinearSolver.hpp
   opm/adjoint/AdjointMeta.hpp

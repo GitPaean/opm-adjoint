@@ -111,6 +111,11 @@ struct AdjointLinearSolverVerbosity { static constexpr int value = 0; };
 //!        compute gradients for (e.g. "SWL,KRW"); empty disables.
 struct AdjointEndpoints { static constexpr auto value = ""; };
 
+//! \brief File of per-face weights blending the relative permeabilities
+//!        with those of a segregated layer (AdjointFaceBlend.hpp); empty
+//!        disables.
+struct AdjointFaceBlend { static constexpr auto value = ""; };
+
 //! \brief Objective function for adjoint/gradient runs:
 //!        "pressure-average" or "bhp:<WELL>".
 struct AdjointObjective { static constexpr auto value = "pressure-average"; };
